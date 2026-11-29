@@ -6469,6 +6469,53 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
     setEtapas(etapas.filter((e) => e.id !== id));
   };
 
+  const copiarEtapa = (etapaId) => {
+    const indice = etapas.findIndex((etapa) => etapa.id === etapaId);
+    const original = etapas[indice];
+    if (!original) return;
+    const clonarInsumos = (insumos) => (insumos || []).map((insumo) => ({
+      ...insumo,
+      id: uid(),
+      subCpuInsumos: clonarInsumos(insumo.subCpuInsumos),
+    }));
+    const mapaGrupos = new Map();
+    const mapaOpcoes = new Map();
+    const gruposAlternativas = gruposAlternativasDaEtapa(original).map((grupo) => {
+      const novoGrupoId = uid();
+      mapaGrupos.set(grupo.id, novoGrupoId);
+      const opcoes = (grupo.opcoes || []).map((opcao) => {
+        const novaOpcaoId = uid();
+        mapaOpcoes.set(opcao.id, novaOpcaoId);
+        return { ...opcao, id: novaOpcaoId };
+      });
+      return {
+        ...grupo,
+        id: novoGrupoId,
+        opcaoAtivaId: mapaOpcoes.get(grupo.opcaoAtivaId) || opcoes[0]?.id || "",
+        opcoes,
+      };
+    });
+    const copia = {
+      ...original,
+      id: uid(),
+      nome: `${original.nome || "Etapa"} (cópia)`,
+      gruposAlternativas,
+      itens: (original.itens || []).map((item) => ({
+        ...item,
+        id: uid(),
+        insumos: clonarInsumos(item.insumos),
+        alternativaGrupoId: mapaGrupos.get(item.alternativaGrupoId) || "",
+        alternativaOpcaoId: mapaOpcoes.get(item.alternativaOpcaoId) || "",
+      })),
+    };
+    setEtapas((atuais) => {
+      const novasEtapas = [...atuais];
+      novasEtapas.splice(indice + 1, 0, copia);
+      return novasEtapas;
+    });
+    setEtapasRecolhidas((atuais) => ({ ...atuais, [copia.id]: false }));
+  };
+
   const adicionarGrupoAlternativas = (etapaId) => {
     const opcaoAId = uid();
     const opcaoBId = uid();
@@ -6951,6 +6998,18 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
                       </button>
                     </div>
                   )}
+                  <button
+                    type="button"
+                    onClick={(evt) => {
+                      evt.stopPropagation();
+                      copiarEtapa(e.id);
+                    }}
+                    className="w-7 h-7 flex items-center justify-center rounded-md border border-stone-300 bg-white text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+                    title="Copiar etapa e todos os seus itens"
+                    aria-label={`Copiar etapa ${e.nome}`}
+                  >
+                    <Copy size={13} />
+                  </button>
                   <div className="text-right">
                     <span className="block text-[10px] text-stone-400 font-mono uppercase">Total da etapa</span>
                     <span className="font-semibold text-stone-900 font-mono text-sm">R$ {fmt(totalEtapa)}</span>
