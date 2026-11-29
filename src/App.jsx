@@ -13,6 +13,7 @@ import {
   buildCatalog,
   criarIndiceBuscaCpus,
   cpuValorUnit,
+  decomporInsumo,
   findSubCpu,
   insumosResolvidosSubCpu,
   insumoValorUnitario,
@@ -1630,6 +1631,38 @@ export default function App() {
       });
     });
     return Object.values(resumoMAT).sort((a, b) => b.valorTotal - a.valorTotal); // Ordena do mais caro para o mais barato
+  }, [etapas, cpus, catalogMap]);
+
+  const processarEquipamentos = useMemo(() => {
+    const resumoEquipamentos = {};
+    etapas.forEach((etapa) => {
+      itensAtivosDaEtapa(etapa).forEach((item) => {
+        const qtdItem = num(item.quantidade);
+        (item.insumos || []).forEach((insumo) => {
+          const folhas = decomporInsumo(insumo, cpus, catalogMap);
+          folhas.forEach((folha) => {
+            const tipo = norm(folha.tipo).trim();
+            if (!tipo.includes("equip")) return;
+            const descricao = String(folha.descricao || "").trim();
+            if (!descricao) return;
+            const chave = precoKey(descricao);
+            const quantidade = num(folha.coeficiente) * qtdItem;
+            const valorUnitario = num(folha.valorUnitario);
+            if (!resumoEquipamentos[chave]) {
+              resumoEquipamentos[chave] = {
+                equipamento: descricao,
+                unidade: folha.unidade || "un",
+                quantidade: 0,
+                valorTotal: 0,
+              };
+            }
+            resumoEquipamentos[chave].quantidade += quantidade;
+            resumoEquipamentos[chave].valorTotal += quantidade * valorUnitario;
+          });
+        });
+      });
+    });
+    return Object.values(resumoEquipamentos).sort((a, b) => b.quantidade - a.quantidade);
   }, [etapas, cpus, catalogMap]);
 
   const materiaisOrdenados = useMemo(
@@ -3781,6 +3814,31 @@ export default function App() {
                   Desmarcar todos
                 </button>
               </div>
+            </div>
+
+            <div className="border border-stone-200 rounded-lg overflow-hidden">
+              <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-3 bg-stone-50 border-b border-stone-200">
+                <div>
+                  <h3 className="text-sm font-semibold text-stone-800">Equipamentos do orçamento</h3>
+                  <p className="text-xs text-stone-500">Quantidade total encontrada nas CPUs lançadas, incluindo subcomposições.</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-stone-200 text-stone-700 text-xs font-semibold">
+                  {formatarPrecisao(processarEquipamentos.reduce((total, equipamento) => total + equipamento.quantidade, 0))} un.
+                </span>
+              </div>
+              {processarEquipamentos.length === 0 ? (
+                <div className="p-4 text-center text-stone-400 italic text-xs">Nenhum equipamento localizado neste orçamento.</div>
+              ) : (
+                <div className="divide-y divide-stone-200 max-h-64 overflow-y-auto">
+                  {processarEquipamentos.map((equipamento) => (
+                    <div key={precoKey(equipamento.equipamento)} className="grid grid-cols-12 gap-2 px-4 py-2 text-xs items-center">
+                      <span className="col-span-7 font-medium text-stone-800 truncate" title={equipamento.equipamento}>{equipamento.equipamento}</span>
+                      <span className="col-span-2 text-center font-mono text-stone-500">{equipamento.unidade}</span>
+                      <span className="col-span-3 text-right font-mono font-semibold text-stone-800">{formatarPrecisao(equipamento.quantidade)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="border border-stone-200 rounded-lg overflow-x-auto">
@@ -6356,6 +6414,7 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
   // NOVO: Controla quais itens da etapa estão expandidos (mostrando insumos)
   const [itensExpandidos, setItensExpandidos] = useState({});
   const [etapasRecolhidas, setEtapasRecolhidas] = useState({});
+  const [mensagemSincronizacao, setMensagemSincronizacao] = useState("");
 
   const cpuSearchIndex = useMemo(
     () => criarIndiceBuscaCpus(cpus),
@@ -6564,6 +6623,51 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
     );
   };
 
+  const atualizarCpusPelaBase = () => {
+    const porId = new Map((cpus || []).map((cpu) => [cpu.id, cpu]));
+    const porCodigo = new Map(
+      (cpus || [])
+        .filter((cpu) => cpu.codigo)
+        .map((cpu) => [norm(cpu.codigo), cpu])
+    );
+    let encontradas = 0;
+    let naoEncontradas = 0;
+    const etapasAtualizadas = etapas.map((etapa) => ({
+      ...etapa,
+      itens: (etapa.itens || []).map((item) => {
+        const cpuBase = porId.get(item.cpuId) || porCodigo.get(norm(item.codigo || ""));
+        if (!cpuBase) {
+          naoEncontradas += 1;
+          return item;
+        }
+        encontradas += 1;
+        return {
+          ...item,
+          cpuId: cpuBase.id,
+          codigo: cpuBase.codigo,
+          servico: cpuBase.descricao,
+          unidade: cpuBase.unidade,
+          insumos: applyCatalogToInsumos(cpuBase.insumos, catalogMap),
+        };
+      }),
+    }));
+
+    if (!encontradas) {
+      setMensagemSincronizacao("Nenhuma CPU lançada foi encontrada na Base de CPUs.");
+      return;
+    }
+    const confirmar = window.confirm(
+      `Atualizar ${encontradas} CPU(s) lançada(s) com os dados da Base de CPUs?\n\n` +
+      "A composição, descrição e unidade serão substituídas pelos dados atuais da base. " +
+      (naoEncontradas ? `${naoEncontradas} item(ns) não encontrado(s) serão preservados.` : "")
+    );
+    if (!confirmar) return;
+    setEtapas(etapasAtualizadas);
+    setMensagemSincronizacao(
+      `${encontradas} CPU(s) atualizada(s) pela base${naoEncontradas ? `; ${naoEncontradas} preservada(s)` : ""}.`
+    );
+  };
+
   const mudarQuantidadeItem = (etapaId, itemId, Qtd) => {
     setEtapas(
       etapas.map((e) => {
@@ -6686,10 +6790,27 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
             <ChevronRight size={13} /> Recolher Tudo
           </button>
         </div>
-        <button onClick={adicionarEtapa} className="flex items-center gap-1 px-3 py-1.5 text-xs bg-stone-900 text-white rounded-lg hover:bg-stone-700">
-          <Plus size={14} /> Adicionar Nova Etapa
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={atualizarCpusPelaBase}
+            disabled={!cpus.length || !etapas.some((etapa) => (etapa.itens || []).length)}
+            title="Substitui os dados das CPUs lançadas pelos dados atuais da Base de CPUs"
+            className="flex items-center gap-1 px-3 py-1.5 text-xs border border-stone-300 text-stone-700 rounded-lg hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <RefreshCw size={13} /> Atualizar CPUs pela Base
+          </button>
+          <button onClick={adicionarEtapa} className="flex items-center gap-1 px-3 py-1.5 text-xs bg-stone-900 text-white rounded-lg hover:bg-stone-700">
+            <Plus size={14} /> Adicionar Nova Etapa
+          </button>
+        </div>
       </div>
+      {mensagemSincronizacao && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+          <span>{mensagemSincronizacao}</span>
+          <button type="button" onClick={() => setMensagemSincronizacao("")} className="text-emerald-700 hover:text-emerald-900" aria-label="Fechar mensagem"><X size={13} /></button>
+        </div>
+      )}
 
       {/* Listagem das Etapas */}
       <div className="space-y-4">
