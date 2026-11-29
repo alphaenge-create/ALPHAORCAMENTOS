@@ -935,6 +935,7 @@ export default function App() {
   });
   const [ordenacaoMaoObra, setOrdenacaoMaoObra] = useState({ key: "descricao", direction: "asc" });
   const [ordenacaoMateriais, setOrdenacaoMateriais] = useState({ key: "material", direction: "asc" });
+  const [ordenacaoEquipamentos, setOrdenacaoEquipamentos] = useState({ key: "equipamento", direction: "asc" });
   const [ordenacaoPlanilhaCusto, setOrdenacaoPlanilhaCusto] = useState({ key: "estrutura", direction: "asc" });
   const [ordenacaoPlanilhaVenda, setOrdenacaoPlanilhaVenda] = useState({ key: "estrutura", direction: "asc" });
   const [largurasColunasProjetos, setLargurasColunasProjetos] = useState({
@@ -1662,8 +1663,16 @@ export default function App() {
         });
       });
     });
-    return Object.values(resumoEquipamentos).sort((a, b) => b.quantidade - a.quantidade);
+    return Object.values(resumoEquipamentos).map((equipamento) => ({
+      ...equipamento,
+      valorUnitario: equipamento.quantidade ? equipamento.valorTotal / equipamento.quantidade : 0,
+    }));
   }, [etapas, cpus, catalogMap]);
+
+  const equipamentosOrdenados = useMemo(
+    () => ordenarLista(processarEquipamentos, ordenacaoEquipamentos, (equipamento, chave) => equipamento[chave]),
+    [processarEquipamentos, ordenacaoEquipamentos]
+  );
 
   const materiaisOrdenados = useMemo(
     () =>
@@ -2132,7 +2141,7 @@ export default function App() {
   };
 
   // Abas disponíveis apenas dentro de um projeto ativo
-  const abasProjeto = ["cliente", "custo", "planilha", "bdi", "precovenda", "cronograma", "diario", "histograma", "maoobra", "materiais", "precos"];
+  const abasProjeto = ["cliente", "custo", "planilha", "bdi", "precovenda", "cronograma", "diario", "histograma", "maoobra", "materiais", "equipamentos", "precos"];
   const tabEhDeProjeto = abasProjeto.includes(tab);
 
   return (
@@ -2441,6 +2450,9 @@ export default function App() {
                   </SideTabBtn>
                   <SideTabBtn active={tab === "materiais"} onClick={() => abrirAbaProjeto("materiais")} icon={<Database size={15} />}>
                     Materiais
+                  </SideTabBtn>
+                  <SideTabBtn active={tab === "equipamentos"} onClick={() => abrirAbaProjeto("equipamentos")} icon={<HardHat size={15} />}>
+                    Equipamentos
                   </SideTabBtn>
                   <SideTabBtn active={tab === "precos"} onClick={() => abrirAbaProjeto("precos")} icon={<Tags size={15} />}>
                     Banco de Preços ({catalog.length})
@@ -3816,31 +3828,6 @@ export default function App() {
               </div>
             </div>
 
-            <div className="border border-stone-200 rounded-lg overflow-hidden">
-              <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-3 bg-stone-50 border-b border-stone-200">
-                <div>
-                  <h3 className="text-sm font-semibold text-stone-800">Equipamentos do orçamento</h3>
-                  <p className="text-xs text-stone-500">Quantidade total encontrada nas CPUs lançadas, incluindo subcomposições.</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-stone-200 text-stone-700 text-xs font-semibold">
-                  {formatarPrecisao(processarEquipamentos.reduce((total, equipamento) => total + equipamento.quantidade, 0))} un.
-                </span>
-              </div>
-              {processarEquipamentos.length === 0 ? (
-                <div className="p-4 text-center text-stone-400 italic text-xs">Nenhum equipamento localizado neste orçamento.</div>
-              ) : (
-                <div className="divide-y divide-stone-200 max-h-64 overflow-y-auto">
-                  {processarEquipamentos.map((equipamento) => (
-                    <div key={precoKey(equipamento.equipamento)} className="grid grid-cols-12 gap-2 px-4 py-2 text-xs items-center">
-                      <span className="col-span-7 font-medium text-stone-800 truncate" title={equipamento.equipamento}>{equipamento.equipamento}</span>
-                      <span className="col-span-2 text-center font-mono text-stone-500">{equipamento.unidade}</span>
-                      <span className="col-span-3 text-right font-mono font-semibold text-stone-800">{formatarPrecisao(equipamento.quantidade)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
             <div className="border border-stone-200 rounded-lg overflow-x-auto">
               <div className="min-w-[820px]">
               <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-stone-100 border-b border-stone-200 text-stone-500 font-semibold text-[11px] uppercase tracking-wider">
@@ -3896,6 +3883,58 @@ export default function App() {
                   </>
                 )}
               </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {tab === "equipamentos" && projetoAtivo && (
+          <div className="bg-white border border-stone-200 shadow-sm rounded-lg overflow-hidden p-5 space-y-4">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div>
+                <h2 className="text-base font-semibold text-stone-800">Quantitativo de Equipamentos</h2>
+                <p className="text-xs text-stone-500">Equipamentos encontrados nas CPUs lançadas, incluindo subcomposições.</p>
+              </div>
+              <div className="text-right">
+                <span className="text-[11px] text-stone-500 block">Quantidade total</span>
+                <span className="text-sm font-semibold font-mono text-stone-800">
+                  {formatarPrecisao(processarEquipamentos.reduce((total, equipamento) => total + equipamento.quantidade, 0))} un.
+                </span>
+              </div>
+            </div>
+
+            <div className="border border-stone-200 rounded-lg overflow-x-auto">
+              <div className="min-w-[820px]">
+                <div className="grid grid-cols-12 gap-2 px-4 py-2.5 bg-stone-100 border-b border-stone-200 text-stone-500 font-semibold text-[11px] uppercase tracking-wider">
+                  <BotaoOrdenacao coluna="equipamento" ordenacao={ordenacaoEquipamentos} onOrdenar={(key, inicial) => setOrdenacaoEquipamentos((atual) => alternarOrdenacao(atual, key, inicial))} className="col-span-5">Descrição</BotaoOrdenacao>
+                  <BotaoOrdenacao coluna="unidade" ordenacao={ordenacaoEquipamentos} onOrdenar={(key, inicial) => setOrdenacaoEquipamentos((atual) => alternarOrdenacao(atual, key, inicial))} className="col-span-1" align="center">Und</BotaoOrdenacao>
+                  <BotaoOrdenacao coluna="quantidade" ordenacao={ordenacaoEquipamentos} onOrdenar={(key, inicial) => setOrdenacaoEquipamentos((atual) => alternarOrdenacao(atual, key, inicial))} className="col-span-2" align="right" direcaoInicial="desc">Qtd Total</BotaoOrdenacao>
+                  <BotaoOrdenacao coluna="valorUnitario" ordenacao={ordenacaoEquipamentos} onOrdenar={(key, inicial) => setOrdenacaoEquipamentos((atual) => alternarOrdenacao(atual, key, inicial))} className="col-span-2" align="right" direcaoInicial="desc">Preço Unit.</BotaoOrdenacao>
+                  <BotaoOrdenacao coluna="valorTotal" ordenacao={ordenacaoEquipamentos} onOrdenar={(key, inicial) => setOrdenacaoEquipamentos((atual) => alternarOrdenacao(atual, key, inicial))} className="col-span-2" align="right" direcaoInicial="desc">Total Bruto</BotaoOrdenacao>
+                </div>
+                <div className="divide-y divide-stone-200 max-h-[500px] overflow-y-auto">
+                  {processarEquipamentos.length === 0 ? (
+                    <div className="p-8 text-center text-stone-400 italic text-xs">Nenhum equipamento localizado neste orçamento.</div>
+                  ) : (
+                    <>
+                      {equipamentosOrdenados.map((equipamento) => (
+                        <div key={precoKey(equipamento.equipamento)} className="grid grid-cols-12 gap-2 px-4 py-2 text-xs items-center">
+                          <span className="col-span-5 font-medium text-stone-800 truncate" title={equipamento.equipamento}>{equipamento.equipamento}</span>
+                          <span className="col-span-1 text-center font-mono text-stone-400">{equipamento.unidade}</span>
+                          <span className="col-span-2 text-right font-mono text-stone-900">{formatarPrecisao(equipamento.quantidade)}</span>
+                          <span className="col-span-2 text-right font-mono text-stone-400">R$ {fmt(equipamento.valorUnitario)}</span>
+                          <span className="col-span-2 text-right font-mono font-semibold text-emerald-700">R$ {fmt(equipamento.valorTotal)}</span>
+                        </div>
+                      ))}
+                      <div className="grid grid-cols-12 gap-2 px-4 py-3 bg-stone-900 text-white text-sm font-semibold">
+                        <span className="col-span-5">TOTAL GERAL EM EQUIPAMENTOS</span>
+                        <span className="col-span-1"></span>
+                        <span className="col-span-2 text-right font-mono text-stone-300">{formatarPrecisao(processarEquipamentos.reduce((total, equipamento) => total + equipamento.quantidade, 0))}</span>
+                        <span className="col-span-2"></span>
+                        <span className="col-span-2 text-right font-mono text-amber-400">R$ {fmt(processarEquipamentos.reduce((total, equipamento) => total + equipamento.valorTotal, 0))}</span>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </div>
