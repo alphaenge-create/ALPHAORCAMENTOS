@@ -6773,7 +6773,7 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
   
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap justify-between items-center gap-2 bg-white border border-stone-200 rounded-lg p-3">
+      <div className="sticky top-24 lg:top-[5.5rem] z-30 flex flex-wrap justify-between items-center gap-2 bg-white/95 backdrop-blur-sm border border-stone-200 rounded-lg p-3 shadow-sm">
         <div className="flex items-center gap-2">
           <button
             type="button"
