@@ -6633,6 +6633,31 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
     );
   };
 
+  const copiarCpuNaEtapa = (etapaId, index) => {
+    const etapa = etapas.find((item) => item.id === etapaId);
+    const original = etapa?.itens?.[index];
+    if (!original) return;
+    const clonarInsumos = (insumos) => (insumos || []).map((insumo) => ({
+      ...insumo,
+      id: uid(),
+      subCpuInsumos: clonarInsumos(insumo.subCpuInsumos),
+    }));
+    const copia = {
+      ...original,
+      id: uid(),
+      insumos: clonarInsumos(original.insumos),
+      alternativaGrupoId: "",
+      alternativaOpcaoId: "",
+    };
+    setEtapas((atuais) => atuais.map((itemEtapa) => {
+      if (itemEtapa.id !== etapaId) return itemEtapa;
+      const itens = [...(itemEtapa.itens || [])];
+      itens.splice(index + 1, 0, copia);
+      return { ...itemEtapa, itens };
+    }));
+    setItensExpandidos((atuais) => ({ ...atuais, [copia.id]: true }));
+  };
+
   const salvarNomeEtapa = (id) => {
     setEtapas(etapas.map((e) => (e.id === id ? { ...e, nome: editingEtapaNome } : e)));
     setEditingEtapaId(null);
@@ -7290,7 +7315,24 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
                             <span className="text-[10px] block text-stone-400 font-mono">Unit: R$ {fmt(cpuValorUnit(it.insumos, cpus, catalogMap))}</span>
                             <span className="font-semibold text-stone-900 font-mono">Total: R$ {fmt(num(it.quantidade) * cpuValorUnit(it.insumos, cpus, catalogMap))}</span>
                           </div>
-                          <button onClick={() => removerItemDaEtapa(e.id, it.id)} className="text-stone-300 hover:text-red-500 ml-2"><Trash2 size={14} /></button>
+                          <button
+                            type="button"
+                            onClick={() => copiarCpuNaEtapa(e.id, itemIndex)}
+                            className="text-stone-300 hover:text-stone-700 ml-1"
+                            title="Copiar CPU e todas as suas composições"
+                            aria-label={`Copiar ${it.servico}`}
+                          >
+                            <Copy size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removerItemDaEtapa(e.id, it.id)}
+                            className="text-stone-300 hover:text-red-500 ml-1"
+                            title="Excluir CPU"
+                            aria-label={`Excluir ${it.servico}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </div>
                       </div>
 
