@@ -936,7 +936,9 @@ export default function App() {
   const [ordenacaoMaoObra, setOrdenacaoMaoObra] = useState({ key: "descricao", direction: "asc" });
   const [ordenacaoMateriais, setOrdenacaoMateriais] = useState({ key: "material", direction: "asc" });
   const [ordenacaoEquipamentos, setOrdenacaoEquipamentos] = useState({ key: "equipamento", direction: "asc" });
-  const [ordenacaoPlanilhaCusto, setOrdenacaoPlanilhaCusto] = useState({ key: "estrutura", direction: "asc" });
+  // A planilha de custo inicia na mesma ordem estrutural do Lançamento CPU.
+  // A ordenação alfabética só é aplicada após o usuário clicar no cabeçalho.
+  const [ordenacaoPlanilhaCusto, setOrdenacaoPlanilhaCusto] = useState({ key: "ordemLancamento", direction: "asc" });
   const [ordenacaoPlanilhaVenda, setOrdenacaoPlanilhaVenda] = useState({ key: "estrutura", direction: "asc" });
   const [largurasColunasProjetos, setLargurasColunasProjetos] = useState({
     numero: 88,
@@ -1829,7 +1831,9 @@ export default function App() {
     return "";
   };
 
-  const etapasCustoOrdenadas = ordenarLista(etapas, ordenacaoPlanilhaCusto, valorCustoEtapa);
+  const etapasCustoOrdenadas = ordenacaoPlanilhaCusto?.key === "ordemLancamento"
+    ? etapas
+    : ordenarLista(etapas, ordenacaoPlanilhaCusto, valorCustoEtapa);
   const etapasVendaOrdenadas = ordenarLista(etapas, ordenacaoPlanilhaVenda, valorVendaEtapa);
 
   const comparativosAlternativas = useMemo(
@@ -3103,9 +3107,10 @@ export default function App() {
                     const data = [];
                     data.push(["ESTRUTURA", "DESCRIÇÃO", "UND", "QTD PROP.", "CUSTO UNIT", "CUSTO TOTAL"]);
                     etapas.forEach((etapa, idxE) => {
+                      const ordemItens = new Map((etapa.itens || []).map((item, indice) => [item.id, indice + 1]));
                       data.push([`${idxE + 1}`, etapa.nome, "", "", "", itensAtivosDaEtapa(etapa).reduce((acc, it) => acc + (num(it.quantidade) * cpuValorUnit(it.insumos, cpus, catalogMap)), 0)]);
                       itensAtivosDaEtapa(etapa).forEach((item, idxI) => {
-                        const numCpu = `${idxE + 1}.${idxI + 1}`;
+                        const numCpu = `${idxE + 1}.${ordemItens.get(item.id) || idxI + 1}`;
                         data.push([numCpu, item.servico || item.descricao, item.unidade, num(item.quantidade), cpuValorUnit(item.insumos, cpus, catalogMap), num(item.quantidade) * cpuValorUnit(item.insumos, cpus, catalogMap)]);
                         (item.insumos || []).forEach((ins, idxIn) => {
                           const pUnit = insumoValorUnitario(ins, cpus, catalogMap);
@@ -3167,6 +3172,7 @@ export default function App() {
                     const numEtapa = idxEtapa + 1;
                     const etapaId = etapa.id || `etapa-${idxEtapa}`;
                     const isEtapaAberta = !!etapasExpandidas[etapaId];
+                    const ordemItens = new Map((etapa.itens || []).map((item, indice) => [item.id, indice + 1]));
 
                     return (
                       <div key={etapaId} className="bg-stone-50/30">
@@ -3184,7 +3190,7 @@ export default function App() {
                         </div>
 
                         {isEtapaAberta && ordenarLista(itensAtivosDaEtapa(etapa), ordenacaoPlanilhaCusto, valorCustoItem).map((item, idxItem) => {
-                          const numCpu = `${numEtapa}.${idxItem + 1}`;
+                          const numCpu = `${numEtapa}.${ordemItens.get(item.id) || idxItem + 1}`;
                           const itemId = item.id || `item-${numCpu}`;
                           const isCpuAberta = !!cpusExpandidas[itemId];
                           const qtdItem = num(item.quantidade);
