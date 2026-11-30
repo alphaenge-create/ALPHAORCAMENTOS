@@ -6473,11 +6473,13 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
     const indice = etapas.findIndex((etapa) => etapa.id === etapaId);
     const original = etapas[indice];
     if (!original) return;
-    const clonarInsumos = (insumos) => (insumos || []).map((insumo) => ({
-      ...insumo,
-      id: uid(),
-      subCpuInsumos: clonarInsumos(insumo.subCpuInsumos),
-    }));
+    const clonarInsumos = (insumos) => (insumos || []).map((insumo) => {
+      const copiaInsumo = { ...insumo, id: uid() };
+      if (Array.isArray(insumo.subCpuInsumos)) {
+        copiaInsumo.subCpuInsumos = clonarInsumos(insumo.subCpuInsumos);
+      }
+      return copiaInsumo;
+    });
     const mapaGrupos = new Map();
     const mapaOpcoes = new Map();
     const gruposAlternativas = gruposAlternativasDaEtapa(original).map((grupo) => {
@@ -6684,11 +6686,13 @@ function Orcamento({ etapas, setEtapas, cpus, grandTotal, catalogMap, onUpsertPr
     const etapa = etapas.find((item) => item.id === etapaId);
     const original = etapa?.itens?.[index];
     if (!original) return;
-    const clonarInsumos = (insumos) => (insumos || []).map((insumo) => ({
-      ...insumo,
-      id: uid(),
-      subCpuInsumos: clonarInsumos(insumo.subCpuInsumos),
-    }));
+    const clonarInsumos = (insumos) => (insumos || []).map((insumo) => {
+      const copiaInsumo = { ...insumo, id: uid() };
+      if (Array.isArray(insumo.subCpuInsumos)) {
+        copiaInsumo.subCpuInsumos = clonarInsumos(insumo.subCpuInsumos);
+      }
+      return copiaInsumo;
+    });
     const copia = {
       ...original,
       id: uid(),
