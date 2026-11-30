@@ -75,18 +75,18 @@ test('coeficientes de vários níveis, banco de preços do orçamento e preços 
   assert.deepEqual(r.problemas, []);
 });
 
-test('BDI e INSS incidem sobre a MO interna; faturamento direto só sobre material selecionado', () => {
+test('BDI e INSS incidem sobre a MO interna; materiais selecionados e equipamentos têm faturamento direto', () => {
   const ins = { ...folha('MAT', 0, 1, 'Mistura'), subCpuInsumos: [folha('MO', 100), folha('MAT', 100), folha('EQUIP', 100)] };
   const etapas = etapasCom([ins]);
   const taxas = { lucro: 0.2, retencaoInss: 0.1, faturamentoDireto: true, materiais: {}, materiaisFaturamentoDireto: ['mistura'] };
   const r = calcularPrecoVendaProjeto(etapas, taxas);
-  assert.equal(r.valorVenda, 353.33);
-  assert.equal(r.custoMateriaisFaturamentoDireto, 100);
+  assert.equal(r.valorVenda, 333.33);
+  assert.equal(r.custoMateriaisFaturamentoDireto, 200);
   assert.equal(arredondarMoeda(r.retencaoInssValor), 13.33);
-  assert.equal(arredondarMoeda(valorVendaUnitarioInsumo(ins, r, [], null)), 353.33);
+  assert.equal(arredondarMoeda(valorVendaUnitarioInsumo(ins, r, [], null)), 333.33);
   conferir(etapas, r);
   const collem = calcularPrecoVendaProjeto(etapas, { ...taxas, collemAtivo: true, collemX: 2, collemY: 1.5 });
-  assert.equal(collem.valorVenda, 117.78);
+  assert.equal(collem.valorVenda, 111.11);
 });
 
 test('alternativas inativas não entram nos totais e troca de opção é consistente', () => {

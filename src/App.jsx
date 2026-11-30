@@ -665,8 +665,8 @@ const gerarPropostaPdf = ({ projeto, cliente, etapas, bdiCalc, cpus, catalogMap,
     ? "Material por conta do cliente. A proposta considera somente os serviços, mão de obra, equipamentos e demais custos não classificados como material."
     : materialFaturamentoDireto(cliente) || bdiCalc.faturamentoDireto
       ? Array.isArray(bdiCalc.materiaisFaturamentoDireto)
-        ? "Somente os materiais selecionados no orçamento são considerados com faturamento direto para o cliente, aplicando o BDI específico configurado."
-        : "Materiais considerados com faturamento direto para o cliente, aplicando BDI específico de materiais quando configurado."
+        ? "Somente os materiais selecionados no orçamento e os equipamentos das subcomposições são considerados com faturamento direto para o cliente, aplicando o BDI específico configurado."
+        : "Materiais e equipamentos considerados com faturamento direto para o cliente, aplicando BDI específico quando configurado."
       : "Materiais inclusos no fornecimento da ALPHA ENGENHARIA conforme composição do orçamento.";
 
   const itensEscopo = grupos
@@ -1606,22 +1606,24 @@ export default function App() {
       itensAtivosDaEtapa(etapa).forEach((item) => {
         const qtdItem = num(item.quantidade);
         (item.insumos || []).forEach((insumo) => {
-          if (insumoEhMaterial(insumo.tipo)) {
-            const nomeMat = (insumo.descricao || "").toUpperCase().trim();
+          // Consolida somente as folhas das subcomposições. Assim, uma CPU
+          // pai nunca é registrada como material e os materiais internos são
+          // somados com seus próprios coeficientes e preços.
+          decomporInsumo(insumo, cpus, catalogMap).forEach((folha) => {
+          if (insumoEhMaterial(folha.tipo)) {
+            const nomeMat = (folha.descricao || "").toUpperCase().trim();
             if (!nomeMat) return;
 
-            // Usa a mesma resolução do orçamento: preço direto para insumos simples
-            // e recálculo completo para subcomposições, inclusive em múltiplos níveis.
-            const precoUnit = insumoValorUnitario(insumo, cpus, catalogMap);
+            const precoUnit = num(folha.valorUnitario);
 
-            const qtdTotal = num(insumo.coeficiente) * qtdItem;
+            const qtdTotal = num(folha.coeficiente) * qtdItem;
             const custoTotal = qtdTotal * precoUnit;
 
             if (!resumoMAT[nomeMat]) {
               resumoMAT[nomeMat] = {
-                material: insumo.descricao,
-                chave: precoKey(insumo.descricao),
-                unidade: insumo.unidade || "un",
+                material: folha.descricao,
+                chave: precoKey(folha.descricao),
+                unidade: folha.unidade || "un",
                 quantidade: 0,
                 valorUnitario: precoUnit,
                 valorTotal: 0,
@@ -1630,6 +1632,7 @@ export default function App() {
             resumoMAT[nomeMat].quantidade += qtdTotal;
             resumoMAT[nomeMat].valorTotal += custoTotal;
           }
+          });
         });
       });
     });
@@ -3390,8 +3393,8 @@ export default function App() {
                           ? "Material por conta do cliente. A proposta considera somente os serviços, mão de obra, equipamentos e demais custos não classificados como material."
                           : materialFaturamentoDireto(clienteAtivo) || bdiCalc.faturamentoDireto
                             ? Array.isArray(bdiCalc.materiaisFaturamentoDireto)
-                              ? "Somente os materiais selecionados no orçamento são considerados com faturamento direto para o cliente, aplicando o BDI específico configurado."
-                              : "Materiais considerados com faturamento direto para o cliente, aplicando BDI específico de materiais quando configurado."
+                              ? "Somente os materiais selecionados no orçamento e os equipamentos das subcomposições são considerados com faturamento direto para o cliente, aplicando o BDI específico configurado."
+                              : "Materiais e equipamentos considerados com faturamento direto para o cliente, aplicando BDI específico quando configurado."
                             : "Materiais inclusos no fornecimento da ALPHA ENGENHARIA conforme composição do orçamento.";
                         const { gerarPropostaAlphaDocx } = await import(
                           "./propostas/alphaProposal"
@@ -3795,7 +3798,7 @@ export default function App() {
             <div className="flex items-start justify-between gap-4 flex-wrap">
               <div>
                 <h2 className="text-base font-semibold text-stone-800">Quantitativo de Materiais</h2>
-                <p className="text-xs text-stone-500">Escolha individualmente quais materiais terão o BDI de faturamento direto.</p>
+                <p className="text-xs text-stone-500">Escolha individualmente os materiais; equipamentos presentes em subcomposições entram automaticamente no faturamento direto.</p>
               </div>
               <label className="flex items-center gap-2 border border-stone-200 rounded-md px-3 py-2 text-xs font-medium text-stone-700 cursor-pointer bg-stone-50">
                 <input
@@ -3804,7 +3807,7 @@ export default function App() {
                   onChange={(e) => setBdi((prev) => ({ ...prev, faturamentoDireto: e.target.checked }))}
                   className="w-4 h-4 accent-emerald-600"
                 />
-                Usar faturamento direto por material
+                Usar faturamento direto por material/equipamento
               </label>
             </div>
 

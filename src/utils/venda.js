@@ -11,12 +11,19 @@ export const BDI_PADRAO = {
 export const materialPorContaCliente = (cliente) => cliente?.regimeMateriais === "cliente";
 export const materialFaturamentoDireto = (cliente) => cliente?.regimeMateriais === "faturamentoDireto";
 export const insumoEhMaterial = (tipo) => ["mat", "material", "materiais"].includes(norm(tipo).trim());
+export const insumoEhEquipamento = (tipo) => {
+  const valor = norm(tipo).trim();
+  return valor === "equip" || valor === "equipamento" || valor === "equipamentos" || valor.includes("equipamento");
+};
 export const insumoEhMaoDeObra = (tipo) => norm(tipo).trim() === "mo" || norm(tipo).includes("mao de obra");
 
-// OUTROS, serviços e categorias desconhecidas nunca são descartados como material.
+// OUTROS, serviços e categorias desconhecidas nunca são tratados como faturamento direto.
 export const insumoComFaturamentoDireto = (insumo, configuracao = {}, cliente = {}) => {
-  if (!insumoEhMaterial(insumo?.tipo) || materialPorContaCliente(cliente)) return false;
+  const ehMaterial = insumoEhMaterial(insumo?.tipo);
+  const ehEquipamento = insumoEhEquipamento(insumo?.tipo);
+  if ((!ehMaterial && !ehEquipamento) || materialPorContaCliente(cliente)) return false;
   if (!configuracao.faturamentoDireto && !materialFaturamentoDireto(cliente)) return false;
+  if (ehEquipamento) return true;
   const selecionados = configuracao.materiaisFaturamentoDireto;
   return !Array.isArray(selecionados) || selecionados.includes(precoKey(insumo.descricao)) ||
     (insumo.chavesComposicoes || []).some((chave) => selecionados.includes(chave));
